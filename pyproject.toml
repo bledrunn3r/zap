@@ -18,10 +18,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+flic = [
+    "bleak>=0.22",
+    "cryptography>=42",
+]
 dev = [
     "pytest>=8",
     "httpx>=0.27",
     "ruff>=0.5",
+    "bleak>=0.22",
+    "cryptography>=42",
 ]
 
 [project.scripts]

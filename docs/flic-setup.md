@@ -1,92 +1,103 @@
 # Flic 2 setup
 
-Gestures: **click → dell**, **double click → mac**, **hold → ps5**.
-Each gesture sends an authenticated `POST` to the ZAP service on the Mac.
+Gestures (configurable in `[flic]`): **click → dell**, **double click → mac**,
+**hold → ps5**.
 
-## What is verified and what is not
+The recommended setup pairs the Flic 2 **directly with the Mac over
+Bluetooth**: no iPhone, no Flic app, no Flic Hub, no LAN exposure. ZAP
+implements the open
+[Flic 2 protocol](https://github.com/50ButtonsEach/flic2-documentation/wiki/Flic-2-Protocol-Specification)
+itself (pairing, genuineness check, signed session, button events).
 
-- Flic community posts by Flic staff describe the app's **Internet Request**
-  action as supporting a chosen HTTP method (incl. POST), custom headers
-  (key/value) and an optional body
-  ([post 19123](https://community.flic.io/post/19123),
-  [post 660](https://community.flic.io/post/660),
-  [post 18139](https://community.flic.io/post/18139)).
-  This is **forum information, not official documentation**, and has **not
-  been verified on the installed iOS app version**. Check it as step 1 below.
-- Flic staff state that OAuth2 flows are not possible from the app
-  ([post 19954](https://community.flic.io/post/19954)). ZAP uses a static
-  bearer header, which is a plain custom header, not OAuth2.
-- Users report iOS-specific differences versus the hub/Mac app
-  ([post 18406](https://community.flic.io/post/18406),
-  [post 18664](https://community.flic.io/post/18664)). Test on the phone.
+```text
+Flic 2 --BLE--> ZapFlic.app launcher -> `zap flic run` --HTTP 127.0.0.1--> ZAP service -> m1ddc
+```
 
-If the installed app cannot send POST with an `Authorization` header, **do not
-disable authentication**: use the iOS Shortcut fallback below.
+## How it works
 
-## Prerequisites on the Mac
+- **Pairing** (`zap flic pair`): the button must be in Public mode (held 6+ s).
+  ZAP verifies the button is a genuine Flic (Ed25519 signature with Flic's
+  public key), does an X25519 key exchange and stores a pairing id + 128-bit
+  pairing key in `~/.config/zap/flic.json` (chmod 600, never logged).
+- **Sessions** (`zap flic run`): on each connection ZAP runs the protocol's
+  "quick verify"; every packet is then authenticated with Chaskey-LTS. Packets
+  with a bad signature end the session.
+- **Events**: click / double click / hold are decoded as in the spec and
+  acknowledged. The button is told not to auto-disconnect, for low latency.
+  When it reconnects (after sleep or range loss), the press that woke it is
+  still delivered if it is less than `max_queued_age_seconds` old (default 10).
+- **Bridge → ZAP**: each gesture becomes
+  `POST /api/v1/sources/<source>/select` on the local service, one at a time,
+  in press order. The token is read from `~/.config/zap/token`.
+- **Bluetooth permission**: macOS only grants Bluetooth to an app that
+  declares it. `scripts/install.sh --flic` builds a tiny launcher,
+  `~/.local/share/zap/ZapFlic.app` (Swift, ad-hoc signed), that declares
+  `NSBluetoothAlwaysUsageDescription` and starts the Python bridge as a child
+  process. macOS asks once: "ZAP Flic would like to use Bluetooth" → Allow.
 
-1. Give the Mac a fixed LAN address (DHCP reservation in your router).
-2. In `~/.config/zap/zap.toml`, set `[server] host = "<MAC_LAN_IP>"`, then
-   `launchctl kickstart -k gui/$(id -u)/com.zap.server`.
-3. If the macOS firewall is on, allow incoming connections for the venv Python
-   (System Settings → Network → Firewall → Options). The prompt may appear on
-   first start.
-4. From the Mac, check: `curl -s http://<MAC_LAN_IP>:18765/health`
-5. From another LAN device (or the iPhone with a REST client), check that a
-   switch works:
+## Setup
+
+1. **Free the button**: a Flic 2 connected to a phone does not advertise, so
+   the Mac cannot reach it. Remove it from the Flic app on the phone (or turn
+   the phone's Bluetooth off while pairing).
+2. Put the button near the Mac, then:
 
    ```bash
-   curl -X POST http://<MAC_LAN_IP>:18765/api/zap/mac \
-     -H "Authorization: Bearer <TOKEN>"
+   zap flic pair            # then hold the button ~7 s and release
    ```
 
-The token is in `~/.config/zap/token` (`cat` it on the Mac; do not paste it
-into chats, notes or screenshots).
+   Expected: `Paired: serial XXXX-XXXXXX, firmware N, battery 3.0 V`.
+3. Install the background bridge (and the launcher):
 
-## Configuring the button in the Flic app
+   ```bash
+   scripts/install.sh --flic
+   ```
 
-For each gesture (Click / Double Click / Hold) of the button:
+   Allow Bluetooth for "ZAP Flic" if macOS asks, then press the button once.
+4. Check:
 
-1. Add action → **Internet Request** (may be listed under Tools/Advanced).
-2. Method: **POST**
-3. URL: `http://<MAC_LAN_IP>:18765/api/zap/dell` (`/mac`, `/ps5` for the others)
-4. Headers: key `Authorization`, value `Bearer <TOKEN>` (one space after Bearer)
-5. Body: empty. Content type: leave default (ZAP ignores the body).
-6. Save, press the button, then on the Mac: `tail -n 5 ~/Library/Logs/zap/zap.log`
-   - `status=200` → works
-   - `status=401` → header missing or wrong (check spacing/typos)
-   - `status=405` → the app sent GET instead of POST
-   - nothing logged → network: wrong IP, firewall, iPhone not on the LAN, or
-     Local Network permission (below)
+   ```bash
+   zap flic status
+   launchctl print gui/$(id -u)/com.zap.flic | grep state
+   tail -f ~/Library/Logs/zap/flic.log      # gesture=... source=... verified=...
+   ```
 
-## iPhone permissions and limits
+To change the mapping, edit `[flic]` in `~/.config/zap/zap.toml` and restart:
+`launchctl kickstart -k gui/$(id -u)/com.zap.flic`.
 
-- **Local Network**: iOS asks the Flic app for Local Network access the first
-  time it reaches a LAN address. If refused: Settings → Privacy & Security →
-  Local Network → Flic → on.
-- **Wi‑Fi**: the iPhone must be on the same LAN as the Mac (not cellular, not a
-  guest network isolated from it).
-- **Background / locked**: test with the Flic app in the background and the
-  phone locked. Background behavior depends on iOS and the app; it is **not
-  guaranteed** here until tested.
-- **Bluetooth range**: Flic 2 ↔ iPhone is Bluetooth LE; keep the phone in the
-  same room for reliable results.
-- **The Mac must be awake** and the service running. ZAP does not change power
-  settings. If the Mac sleeps, requests fail until it wakes.
+## Limits
 
-## Fallback: iOS Shortcut
+- **The Mac must be awake.** On wake, the bridge reconnects at the next press
+  (typically 0.5–2.5 s), and that press is delivered.
+- **Range**: Bluetooth LE, same room recommended.
+- **One central at a time**: if the phone app reconnects to the button, the Mac
+  loses it until the phone lets go.
+- **Battery**: the button stays connected (like with the phone app). Check the
+  voltage with `zap flic pair` output or the `battery` lines in `flic.log`; below
+  ~2.6 V, replace the CR2032.
+- **Firmware updates** are not implemented (the official apps do them).
+- **Unpairing**: `zap flic forget` deletes the Mac side. To also clear the
+  button, factory-reset it (remove battery, reinsert, within 5 s hold 10 s).
 
-If the Flic app cannot send the header, create three Shortcuts with the action
-**Get Contents of URL** (Method POST, Header `Authorization: Bearer <TOKEN>`)
-and have the Flic gesture run the Shortcut. Limitations: running a Shortcut
-from a locked phone may require unlocking or show a notification instead of
-running silently; this adds an interaction step. Test and record the actual
-behavior in `hardware-validation.md`.
+## Measured (2026-12-27, Mac Studio, firmware 10)
 
-## Security notes
+| Step | Result |
+|---|---|
+| Pairing (genuineness check + key exchange) | OK; ~0.2 s after connection |
+| BLE connection | 0.45–2.6 s |
+| Reconnection after idle, first press delivered | OK (double click delivered, 453 ms connect) |
+| Click → Dell, double click → Mac, via LaunchAgent | OK, readback-confirmed, ~0.9 s service time |
+| Hold → PS5 | **PENDING** (PS5 not connected) |
+| Mac sleep/wake | **PENDING** |
 
-Plain HTTP on the LAN does not protect the token from someone sniffing the
-network. Acceptable on a trusted home network; see README "HTTPS (optional)"
-otherwise. Never forward the port on the router or expose it publicly. To
-rotate the token: write a new one to `~/.config/zap/token` (chmod 600),
-restart the service, and update the Flic actions.
+A first pairing attempt failed with "button left public mode": the button was
+found but had already left pairing mode when the key exchange finished. Holding
+~7 s and releasing immediately worked.
+
+## Alternative: iPhone + Flic app (not used)
+
+The Flic app's "Internet Request" action can POST to ZAP with an
+`Authorization: Bearer <token>` header. That requires binding ZAP to the Mac's
+LAN address (`[server] host = "<MAC_LAN_IP>"`), a DHCP reservation, the iOS
+Local Network permission, and exposes the token on the Wi‑Fi (plain HTTP). It
+was abandoned in favor of the direct Bluetooth bridge.

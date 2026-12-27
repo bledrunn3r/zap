@@ -32,18 +32,20 @@ PENDING_HARDWARE_TESTS = [
     "PS5 on HDMI: input value and switching to/from PS5 (PS5 not connected yet)",
     "Switching while the target device is asleep or disconnected",
     "Mac sleep/wake, then switching from the LaunchAgent",
-    "Flic gestures from the iPhone (unlocked, then locked)",
-    "End-to-end latency Flic -> visible switch",
+    "Flic hold -> PS5 (click and double click verified over Bluetooth)",
+    "Flic bridge after Mac sleep/wake",
 ]
 
 
 # ------------------------------------------------------------------ logging
 
 
-def setup_logging(level: str = "INFO", secrets_to_hide: list[str] | None = None) -> Path:
+def setup_logging(
+    level: str = "INFO", secrets_to_hide: list[str] | None = None, filename: str = "zap.log"
+) -> Path:
     log_dir = Path(os.environ.get("ZAP_LOG_DIR", DEFAULT_LOG_DIR)).expanduser()
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_file = log_dir / "zap.log"
+    log_file = log_dir / filename
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s", "%Y-%m-%dT%H:%M:%S%z")
     redactor = RedactingFilter(secrets_to_hide)
     root = logging.getLogger()
@@ -331,6 +333,82 @@ def cmd_cycle(args: argparse.Namespace, config: Config) -> int:
     return _print_result(r, args.json)
 
 
+def cmd_flic(args: argparse.Namespace) -> int:
+    try:
+        config = load_config(args.config)
+    except ConfigError as e:
+        print(f"zap: configuration error: {e.message}", file=sys.stderr)
+        return EX_CONFIG
+    from .flic.store import load_pairing
+
+    path = config.flic.pairing_file
+    if args.flic_command == "status":
+        try:
+            p = load_pairing(path)
+        except ConfigError as e:
+            print(f"pairing:  INVALID {e.message}")
+            return 1
+        if p is None:
+            print(f"pairing:  none ({path}); run `zap flic pair`")
+        else:
+            print(f"pairing:  serial {p.serial} firmware {p.firmware} address {p.address}")
+            print(f"          ble id {p.ble_id}, stored in {path}")
+        m = config.flic
+        print(
+            f"gestures: click={m.click or '-'} double_click={m.double_click or '-'} "
+            f"hold={m.hold or '-'}"
+        )
+        return 0 if p else 1
+    if args.flic_command == "forget":
+        if path.exists():
+            path.unlink()
+            print(
+                f"deleted {path}. To remove the pairing from the button itself, "
+                "factory-reset it (see docs/flic-setup.md)."
+            )
+        else:
+            print("no pairing stored")
+        return 0
+
+    import asyncio
+
+    from .flic.ble import BluetoothError
+
+    if args.flic_command == "pair":
+        from .flic.bridge import pair
+
+        logging.basicConfig(
+            level=logging.DEBUG, format="%(asctime)s.%(msecs)03d %(message)s", datefmt="%H:%M:%S"
+        )
+        for noisy in ("bleak", "asyncio"):
+            logging.getLogger(noisy).setLevel(logging.WARNING)
+
+        try:
+            asyncio.run(pair(config, args.timeout))
+        except BluetoothError as e:
+            print(f"zap: pairing failed: {e}", file=sys.stderr)
+            return 1
+        print("Next: start the bridge (`zap flic run`, or the com.zap.flic LaunchAgent).")
+        return 0
+
+    # run
+    try:
+        token = load_token(config)
+    except ConfigError as e:
+        print(f"zap: configuration error: {e.message}", file=sys.stderr)
+        return EX_CONFIG
+    setup_logging(args.log_level, [token], filename="flic.log")
+    from .flic.bridge import run_bridge
+
+    def select(source: str) -> dict[str, Any]:
+        return call(config, "POST", f"/api/v1/sources/{source}/select")
+
+    rc = run_bridge(config, select)
+    if rc == EX_CONFIG and args.launchd:
+        return 0  # no pairing: do not let launchd restart us in a loop
+    return rc
+
+
 # ------------------------------------------------------------------ parser
 
 
@@ -345,6 +423,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--launchd", action="store_true", help=argparse.SUPPRESS)
     sub.add_parser("check-config", help="validate configuration and token")
     sub.add_parser("doctor", help="local read-only diagnostics")
+    f = sub.add_parser("flic", help="Flic 2 button paired directly over Bluetooth")
+    fsub = f.add_subparsers(dest="flic_command", required=True)
+    fp = fsub.add_parser("pair", help="pair a Flic 2 (hold it 6+ s first)")
+    fp.add_argument("--timeout", type=float, default=30.0)
+    fr = fsub.add_parser("run", help="run the Flic -> ZAP bridge in the foreground")
+    fr.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
+    fr.add_argument("--launchd", action="store_true", help=argparse.SUPPRESS)
+    fsub.add_parser("status", help="show the stored pairing and gesture mapping")
+    fsub.add_parser("forget", help="delete the stored pairing on this Mac")
     for name, helptext in (
         ("sources", "list configured sources"),
         ("status", "show source state (live readback)"),
@@ -372,6 +459,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check_config(args)
     if args.command == "doctor":
         return cmd_doctor(args)
+    if args.command == "flic":
+        return cmd_flic(args)
     try:
         config = load_config(args.config)
         handler = {

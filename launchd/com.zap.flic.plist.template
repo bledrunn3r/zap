@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Per-user LaunchAgent for the Flic 2 -> ZAP bridge. Rendered by
+  scripts/install.sh with absolute paths. The ZapFlic.app launcher makes macOS
+  attribute Bluetooth access to an app that declares it.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.zap.flic</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>@LAUNCHER@</string>
+    <string>@ZAP_BIN@</string>
+    <string>--config</string>
+    <string>@CONFIG@</string>
+    <string>flic</string>
+    <string>run</string>
+    <string>--launchd</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>@WORKDIR@</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>ZAP_LOG_DIR</key>
+    <string>@LOG_DIR@</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Restart after a crash only; a missing pairing exits 0 (no restart loop). -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+
+  <key>ProcessType</key>
+  <string>Interactive</string>
+
+  <key>StandardOutPath</key>
+  <string>@LOG_DIR@/flic-launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG_DIR@/flic-launchd.err.log</string>
+</dict>
+</plist>

@@ -26,6 +26,20 @@ the monitor's OSD: Menu → Input Source → DP (Mac).
 | Works from terminal, not from launchd | Different session/PATH | The plist uses absolute paths; check `launchd.err.log`; run `zap doctor` |
 | Fails after Mac sleep | Display/DDC not ready yet | Wait a few seconds, retry; record in hardware-validation.md |
 
+## Flic 2 (Bluetooth)
+
+Log: `~/Library/Logs/zap/flic.log` (and `flic-launchd.err.log`).
+
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| `no Flic in pairing mode found` | Button still connected to a phone, or not in pairing mode | Remove it from the phone app / turn phone Bluetooth off; hold ~7 s and release |
+| `button left public mode` | Pairing mode ended before the exchange finished | Retry: hold ~7 s, release, don't touch it |
+| Bridge stays at `flic bridge starting`, never `connected` | Button asleep (it advertises only after a press), out of range, or connected to the phone | Press the button; check phone; move closer |
+| No connection and nothing in the log after a press | Bluetooth permission denied for "ZAP Flic" | System Settings → Privacy & Security → Bluetooth → enable ZAP Flic; `launchctl kickstart -k gui/$(id -u)/com.zap.flic` |
+| `button does not know this pairing` | Button was reset or paired elsewhere and dropped this Mac | `zap flic pair` again |
+| `gesture=... failed: cannot reach ZAP service` | Main service down | `launchctl print gui/$(id -u)/com.zap.server` |
+| Every press switches twice | Two bridges running (foreground + agent) | Stop the foreground `zap flic run` |
+
 ## Manual foreground run
 
 ```bash

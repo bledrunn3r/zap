@@ -51,12 +51,24 @@ class SourceConfig:
 
 
 @dataclass(frozen=True)
+class FlicConfig:
+    """Flic 2 button paired directly to this Mac over Bluetooth (no phone, no Flic app)."""
+
+    pairing_file: Path = Path("~/.config/zap/flic.json").expanduser()
+    click: str | None = "dell"
+    double_click: str | None = "mac"
+    hold: str | None = "ps5"
+    max_queued_age_seconds: int = 10
+
+
+@dataclass(frozen=True)
 class Config:
     server: ServerConfig
     auth: AuthConfig
     display: DisplayConfig
     sources: dict[str, SourceConfig]  # insertion order = cycle order
     path: Path | None = None
+    flic: FlicConfig = FlicConfig()
 
     def source(self, name: str) -> SourceConfig | None:
         return self.sources.get(name)
@@ -136,7 +148,7 @@ def _bool(value: Any, name: str) -> bool:
 
 
 def parse_config(data: dict[str, Any], path: Path | None = None) -> Config:
-    unknown = set(data) - {"server", "auth", "display", "sources"}
+    unknown = set(data) - {"server", "auth", "display", "sources", "flic"}
     if unknown:
         raise ConfigError(f"unknown top-level section(s): {', '.join(sorted(unknown))}")
 
@@ -235,4 +247,36 @@ def parse_config(data: dict[str, Any], path: Path | None = None) -> Config:
             name=name, input=value, label=_str(label, f"sources.{name}.label") if label else None
         )
 
-    return Config(server=server, auth=auth, display=display, sources=sources, path=path)
+    flic = _parse_flic(data, sources)
+    return Config(server=server, auth=auth, display=display, sources=sources, path=path, flic=flic)
+
+
+def _parse_flic(data: dict[str, Any], sources: dict[str, SourceConfig]) -> FlicConfig:
+    f = _table(
+        data, "flic", {"pairing_file", "click", "double_click", "hold", "max_queued_age_seconds"}
+    )
+    defaults = FlicConfig()
+    mapping: dict[str, str | None] = {}
+    for gesture in ("click", "double_click", "hold"):
+        value = f.get(gesture, getattr(defaults, gesture))
+        if value in ("", None):
+            mapping[gesture] = None
+            continue
+        value = _str(value, f"flic.{gesture}")
+        if value not in sources:
+            if gesture in f:
+                raise ConfigError(f"flic.{gesture} refers to unknown source {value!r}")
+            value = None  # default mapping to a source that is not configured
+        mapping[gesture] = value
+    pairing_file = f.get("pairing_file")
+    return FlicConfig(
+        pairing_file=Path(_str(pairing_file, "flic.pairing_file")).expanduser()
+        if pairing_file
+        else defaults.pairing_file,
+        click=mapping["click"],
+        double_click=mapping["double_click"],
+        hold=mapping["hold"],
+        max_queued_age_seconds=_int(
+            f.get("max_queued_age_seconds", 10), "flic.max_queued_age_seconds", 0, 3600
+        ),
+    )

@@ -59,6 +59,24 @@ Gate status: **passed for Mac ↔ Dell laptop**; PS5 and sleep scenarios pending
 
 Log of test 2a: `~/Library/Logs/zap/diagnose-20261227-105222.log` (local only).
 
+## Flic 2 over Bluetooth (2026-12-27)
+
+Button: Flic 2, firmware 10, battery 3.04 V, paired directly to the Mac
+(`zap flic pair`), no phone or Flic app involved.
+
+| Test | Result |
+|---|---|
+| Pairing: Ed25519 genuineness check, X25519 exchange, signed response | **PASS** (2nd attempt; 1st: button left public mode) |
+| Click → dell, foreground bridge | **PASS** — 9 presses, all readback-confirmed |
+| Double click → mac, foreground bridge | **PASS** — readback-confirmed |
+| Bridge from LaunchAgent via ZapFlic.app (Bluetooth permission) | **PASS** |
+| Reconnect after idle; waking press delivered | **PASS** — connect 453 ms, double click applied |
+| Press → confirmed switch latency | ~1.5 s for a click (0.5 s single-click timeout + ~0.9 s service incl. 0.5 s readback delay) |
+| Hold → ps5 | **PENDING** (PS5 not connected) |
+| After Mac sleep/wake | **PENDING** |
+
+The owner confirmed the screen followed each gesture.
+
 ## How to run a test
 
 Keep the monitor OSD within reach (Menu → Input Source) before any switch.
@@ -89,7 +107,8 @@ zap select dell; sleep 5; zap select ps5; sleep 5; zap select dell; sleep 5; zap
 - [x] Repeated selection via the service (3 consecutive round trips, 2026-12-27)
 - Latency measured via CLI on the Mac: ~1.07 s per switch incl. 0.5 s readback delay
   (Flic end-to-end still PENDING)
-- [ ] Each Flic gesture selects the intended source; with iPhone locked
+- [ ] Each Flic gesture selects the intended source — click and double click
+      **done** (direct Bluetooth, no iPhone); hold pending (PS5)
 - [ ] Repeated selection is safe; no change on service restart
 - [ ] Mac and Dell keep native resolution; dock charging unaffected
 - [ ] Recovery after Mac wake and display reconnection

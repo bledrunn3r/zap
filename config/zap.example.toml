@@ -44,3 +44,13 @@ label = "Mac Studio (DisplayPort)"
 [sources.ps5]
 input = 17
 label = "PlayStation 5 (HDMI 1, unverified)"
+
+# Flic 2 button paired directly to this Mac over Bluetooth (`zap flic pair`).
+# Gesture -> source name. Use "" to ignore a gesture.
+[flic]
+pairing_file = "~/.config/zap/flic.json"   # secret pairing key, chmod 600
+click = "dell"
+double_click = "mac"
+hold = "ps5"
+# Ignore presses queued by the button while disconnected if older than this.
+max_queued_age_seconds = 10
