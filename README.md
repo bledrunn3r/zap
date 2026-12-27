@@ -208,4 +208,6 @@ As specified, plus:
 - Monitor is a **U4919DW**, not U4924DW; source mapping follows the actual
   cabling (Mac on DP, laptop on USB-C).
 
-No license file: to be chosen by the owner.
+## License
+
+[MIT](LICENSE)
