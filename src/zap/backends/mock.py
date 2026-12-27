@@ -8,9 +8,17 @@ from typing import Any
 
 from ..errors import AmbiguousDisplayError, BackendUnavailableError, ZapError
 from ..models import DisplayInfo
-from .base import Backend, validate_input_value
+from .base import Backend, validate_input_value, validate_pbp_value
 
-DEFAULT_DISPLAY = DisplayInfo(index=1, name="Mock Display", serial="MOCK0001", uuid="MOCK-UUID")
+DEFAULT_DISPLAY = DisplayInfo(
+    index=1,
+    name="Mock Display",
+    serial="MOCK0001",
+    uuid="MOCK-UUID",
+    vendor="4268",
+    model="41229",
+    serial_number="12345678",
+)
 
 
 class MockBackend(Backend):
@@ -38,6 +46,10 @@ class MockBackend(Backend):
         # Simulates a monitor that ignores the command and stays on this input.
         self.sticky_input = sticky_input
         self.set_calls: list[int] = []
+        self.pbp = 0
+        self.pbp_input = 27
+        self.pbp_calls: list[tuple[str, int]] = []
+        self.pbp_error: ZapError | None = None
         self._active = 0
         self.max_concurrency = 0
         self._lock = threading.Lock()
@@ -79,6 +91,21 @@ class MockBackend(Backend):
         finally:
             with self._lock:
                 self._active -= 1
+
+    def get_pbp(self) -> int:
+        if self.pbp_error:
+            raise self.pbp_error
+        return self.pbp
+
+    def set_pbp(self, value: int) -> None:
+        value = validate_pbp_value(value)
+        self.pbp_calls.append(("pbp", value))
+        self.pbp = value
+
+    def set_pbp_input(self, value: int) -> None:
+        value = validate_input_value(value)
+        self.pbp_calls.append(("pbp-input", value))
+        self.pbp_input = value
 
     def diagnostics(self) -> dict[str, Any]:
         return {"backend": self.name, "simulated": True, "identifier": self.identifier}

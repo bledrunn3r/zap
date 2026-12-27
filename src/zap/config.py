@@ -50,6 +50,25 @@ class SourceConfig:
     label: str | None = None
 
 
+RESOLUTION_RE = re.compile(r"^\d{3,5}x\d{3,5}$")
+RESERVED_NAMES = {"pbp"}
+FLIC_ACTIONS = {"pbp"}  # special gesture targets besides source names
+
+
+@dataclass(frozen=True)
+class PbpConfig:
+    """Picture-by-picture: `main` on the left (primary input), `secondary` on the right."""
+
+    mode: int = 36  # VCP 0xE9 layout value; 36 = 50/50 verified on the U4919DW
+    main: str = "mac"
+    secondary: str = "dell"
+    mac_resolution: str | None = "1920x1080"  # Mac mode while PBP is on ("" = leave as is)
+    mac_resolution_off: str | None = "5120x1440"  # restored when PBP goes off
+    refresh_hz: int | None = 60
+    helper_path: Path = Path("~/.local/share/zap/bin/zap-display").expanduser()
+    settle_seconds: float = 1.0
+
+
 @dataclass(frozen=True)
 class FlicConfig:
     """Flic 2 button paired directly to this Mac over Bluetooth (no phone, no Flic app)."""
@@ -69,6 +88,7 @@ class Config:
     sources: dict[str, SourceConfig]  # insertion order = cycle order
     path: Path | None = None
     flic: FlicConfig = FlicConfig()
+    pbp: PbpConfig | None = None
 
     def source(self, name: str) -> SourceConfig | None:
         return self.sources.get(name)
@@ -148,7 +168,7 @@ def _bool(value: Any, name: str) -> bool:
 
 
 def parse_config(data: dict[str, Any], path: Path | None = None) -> Config:
-    unknown = set(data) - {"server", "auth", "display", "sources", "flic"}
+    unknown = set(data) - {"server", "auth", "display", "sources", "flic", "pbp"}
     if unknown:
         raise ConfigError(f"unknown top-level section(s): {', '.join(sorted(unknown))}")
 
@@ -223,6 +243,8 @@ def parse_config(data: dict[str, Any], path: Path | None = None) -> Config:
     sources: dict[str, SourceConfig] = {}
     seen_inputs: dict[int, str] = {}
     for name, body in raw_sources.items():
+        if name in RESERVED_NAMES:
+            raise ConfigError(f"source name {name!r} is reserved")
         if not SOURCE_NAME_RE.match(name):
             raise ConfigError(
                 f"invalid source name {name!r}: use lowercase letters, digits, '-' or '_' "
@@ -247,11 +269,70 @@ def parse_config(data: dict[str, Any], path: Path | None = None) -> Config:
             name=name, input=value, label=_str(label, f"sources.{name}.label") if label else None
         )
 
-    flic = _parse_flic(data, sources)
-    return Config(server=server, auth=auth, display=display, sources=sources, path=path, flic=flic)
+    pbp = _parse_pbp(data, sources)
+    flic = _parse_flic(data, sources, pbp is not None)
+    return Config(
+        server=server, auth=auth, display=display, sources=sources, path=path, flic=flic, pbp=pbp
+    )
 
 
-def _parse_flic(data: dict[str, Any], sources: dict[str, SourceConfig]) -> FlicConfig:
+def _resolution(value: Any, name: str) -> str | None:
+    if value in (None, ""):
+        return None
+    value = _str(value, name)
+    if not RESOLUTION_RE.match(value):
+        raise ConfigError(f"{name} must look like 1920x1080")
+    return value
+
+
+def _parse_pbp(data: dict[str, Any], sources: dict[str, SourceConfig]) -> PbpConfig | None:
+    if "pbp" not in data:
+        return None
+    p = _table(
+        data,
+        "pbp",
+        {
+            "mode",
+            "main",
+            "secondary",
+            "mac_resolution",
+            "mac_resolution_off",
+            "refresh_hz",
+            "helper_path",
+            "settle_seconds",
+        },
+    )
+    d = PbpConfig()
+    main = _str(p.get("main", d.main), "pbp.main")
+    secondary = _str(p.get("secondary", d.secondary), "pbp.secondary")
+    for key, value in (("main", main), ("secondary", secondary)):
+        if value not in sources:
+            raise ConfigError(f"pbp.{key} refers to unknown source {value!r}")
+    if main == secondary:
+        raise ConfigError("pbp.main and pbp.secondary must be different sources")
+    helper = Path(_str(p.get("helper_path", str(d.helper_path)), "pbp.helper_path")).expanduser()
+    if not helper.is_absolute():
+        raise ConfigError("pbp.helper_path must be an absolute path")
+    refresh = p.get("refresh_hz", d.refresh_hz)
+    return PbpConfig(
+        mode=_int(p.get("mode", d.mode), "pbp.mode", 1, 255),
+        main=main,
+        secondary=secondary,
+        mac_resolution=_resolution(p.get("mac_resolution", d.mac_resolution), "pbp.mac_resolution"),
+        mac_resolution_off=_resolution(
+            p.get("mac_resolution_off", d.mac_resolution_off), "pbp.mac_resolution_off"
+        ),
+        refresh_hz=None if refresh in (None, 0) else _int(refresh, "pbp.refresh_hz", 24, 240),
+        helper_path=helper,
+        settle_seconds=_float(
+            p.get("settle_seconds", d.settle_seconds), "pbp.settle_seconds", 0, 10
+        ),
+    )
+
+
+def _parse_flic(
+    data: dict[str, Any], sources: dict[str, SourceConfig], has_pbp: bool = False
+) -> FlicConfig:
     f = _table(
         data, "flic", {"pairing_file", "click", "double_click", "hold", "max_queued_age_seconds"}
     )
@@ -263,6 +344,11 @@ def _parse_flic(data: dict[str, Any], sources: dict[str, SourceConfig]) -> FlicC
             mapping[gesture] = None
             continue
         value = _str(value, f"flic.{gesture}")
+        if value == "pbp":
+            if not has_pbp:
+                raise ConfigError(f"flic.{gesture} = 'pbp' requires a [pbp] section")
+            mapping[gesture] = value
+            continue
         if value not in sources:
             if gesture in f:
                 raise ConfigError(f"flic.{gesture} refers to unknown source {value!r}")

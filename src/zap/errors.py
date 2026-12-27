@@ -37,6 +37,16 @@ class AmbiguousDisplayError(ZapError):
     code = "ambiguous_display"
 
 
+class PbpNotConfiguredError(ZapError):
+    status_code = 404
+    code = "pbp_not_configured"
+
+
+class UnknownActionError(ZapError):
+    status_code = 404
+    code = "unknown_action"
+
+
 class BusyError(ZapError):
     """Too many pending requests, or the hardware lock could not be acquired in time."""
 

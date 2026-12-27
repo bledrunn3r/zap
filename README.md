@@ -17,7 +17,8 @@ CLI / curl --------------------------------------------------------------^      
 > verified on a Dell U4919DW, including readback while the Mac input is
 > inactive and switching from the LaunchAgent service (~1 s per switch).
 > The Flic 2 (direct Bluetooth) click and double click work end to end.
-> PS5 (hold), sleep/wake tests are **pending**. See
+> Picture-by-picture (Mac left, Dell right, 50/50) with automatic Mac
+> resolution is verified. PS5, Flic hold and sleep/wake tests are **pending**. See
 > [docs/hardware-validation.md](docs/hardware-validation.md).
 
 ## Requirements
@@ -71,6 +72,7 @@ zap status           # live readback (hardware-confirmed) + cached requested/com
 zap sources
 zap cycle            # next source; refuses if the current input cannot be read
 zap cycle --from-last  # cycles from last *commanded* source, with a warning
+zap pbp on|off|toggle|status   # picture-by-picture (needs [pbp])
 zap doctor           # local, read-only diagnostics
 zap check-config
 zap flic pair | status | forget | run   # Flic 2 over Bluetooth
@@ -91,6 +93,9 @@ All endpoints except `/health` require `Authorization: Bearer <token>`.
 | GET | `/api/v1/sources` | Configured sources |
 | POST | `/api/v1/sources/{source}/select` | Select a source |
 | POST | `/api/zap/{source}` | Flic-friendly alias (`dell`, `mac`, `ps5`) |
+| GET | `/api/v1/pbp` | PBP state (live readback) |
+| POST | `/api/v1/pbp/{on\|off\|toggle}` | Picture-by-picture |
+| POST | `/api/zap/pbp` | Flic-friendly PBP toggle |
 
 ```bash
 curl -X POST http://<MAC_LAN_IP>:18765/api/zap/ps5 -H "Authorization: Bearer $ZAP_TOKEN"
@@ -138,6 +143,23 @@ log in `flic.log`). It reconnects by itself after sleep or range loss.
 ZAP implements the open Flic 2 protocol: pairing with a genuineness check,
 signed sessions, click / double click / hold. Mapping in `[flic]`. Details,
 security model and limits: [docs/flic-setup.md](docs/flic-setup.md).
+
+## Picture-by-picture (PBP)
+
+With a `[pbp]` section, `zap pbp on` shows `main` (left, primary input) and
+`secondary` (right) side by side; `off` returns to a single source, and
+selecting a source while PBP is on turns PBP off first. On the U4919DW the
+50/50 layout is value `36` of the m1ddc `pbp` control.
+
+The monitor does not tell macOS that the Mac only owns half of the panel when
+PBP is set over DDC, and it never offers a 2560×1440 mode, so the Mac image
+would be squashed. ZAP therefore switches the Mac to `mac_resolution`
+(default `1920x1080`, 16:9, scaled by the monitor) while PBP is on and back to
+`mac_resolution_off` (`5120x1440`) afterwards, through a small CoreGraphics
+helper (`helpers/zap-display`, built by `install.sh`). It only picks modes
+macOS already offers. The resolution is changed only when the PBP readback is
+confirmed. The other source (e.g. the Windows laptop) must set its own
+resolution. Toggle refuses to act when the PBP state cannot be read.
 
 ## LAN access (optional)
 

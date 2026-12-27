@@ -28,7 +28,7 @@ from ..errors import (
     BackendUnavailableError,
 )
 from ..models import DisplayInfo
-from .base import Backend, validate_input_value
+from .base import Backend, validate_input_value, validate_pbp_value
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +42,7 @@ _FIELD_MAP = {
     "Display ID": "display_id",
     "Vendor": "vendor",
     "Model": "model",
+    "Serial": "serial_number",
 }
 _SELECTOR_ATTR = {"serial": "serial", "uuid": "uuid", "edid": "edid_uuid", "id": "display_id"}
 _MAX_ERR = 200
@@ -81,7 +82,7 @@ def parse_display_list(text: str) -> list[DisplayInfo]:
             key = _FIELD_MAP.get(f.group(1).strip())
             if key:
                 value = f.group(2)
-                if key in ("vendor", "model"):
+                if key in ("vendor", "model", "serial_number"):
                     value = value.split()[0] if value else value
                 current[key] = value
             continue
@@ -208,6 +209,31 @@ class M1DDCBackend(Backend):
             self._raise_for(res)
         if res.stdout.strip() != f"Writing {value}":
             raise BackendProtocolError("m1ddc acknowledged the command with unexpected output")
+
+    def _get_number(self, control: str) -> int:
+        res = self._run([*self._selector(), "get", control])
+        if res.returncode != 0:
+            self._raise_for(res)
+        out = res.stdout.strip()
+        if not re.fullmatch(r"\d{1,6}", out):
+            raise BackendProtocolError(f"m1ddc returned a malformed {control} value")
+        return int(out)
+
+    def _set_number(self, control: str, value: int) -> None:
+        res = self._run([*self._selector(), "set", control, str(value)])
+        if res.returncode != 0:
+            self._raise_for(res)
+        if res.stdout.strip() != f"Writing {value}":
+            raise BackendProtocolError("m1ddc acknowledged the command with unexpected output")
+
+    def get_pbp(self) -> int:
+        return self._get_number("pbp") & 0xFF
+
+    def set_pbp(self, value: int) -> None:
+        self._set_number("pbp", validate_pbp_value(value))
+
+    def set_pbp_input(self, value: int) -> None:
+        self._set_number("pbp-input", validate_input_value(value))
 
     def diagnostics(self) -> dict[str, Any]:
         exists = self.path.exists()

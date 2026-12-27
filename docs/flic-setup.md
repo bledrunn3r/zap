@@ -1,7 +1,8 @@
 # Flic 2 setup
 
 Gestures (configurable in `[flic]`): **click → dell**, **double click → mac**,
-**hold → ps5**.
+**hold → ps5** by default; set `hold = "pbp"` (with a `[pbp]` section) to
+toggle picture-by-picture instead, as in `config/zap.example.toml`.
 
 The recommended setup pairs the Flic 2 **directly with the Mac over
 Bluetooth**: no iPhone, no Flic app, no Flic Hub, no LAN exposure. ZAP

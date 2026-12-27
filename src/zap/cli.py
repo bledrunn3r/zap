@@ -32,7 +32,7 @@ PENDING_HARDWARE_TESTS = [
     "PS5 on HDMI: input value and switching to/from PS5 (PS5 not connected yet)",
     "Switching while the target device is asleep or disconnected",
     "Mac sleep/wake, then switching from the LaunchAgent",
-    "Flic hold -> PS5 (click and double click verified over Bluetooth)",
+    "Flic hold -> PBP toggle (click and double click verified over Bluetooth)",
     "Flic bridge after Mac sleep/wake",
 ]
 
@@ -303,6 +303,32 @@ def cmd_select(args: argparse.Namespace, config: Config) -> int:
     return _print_result(r, args.json)
 
 
+def cmd_pbp(args: argparse.Namespace, config: Config) -> int:
+    if args.action == "status":
+        data = call(config, "GET", "/api/v1/pbp")
+        if not data.get("configured"):
+            text = "PBP not configured (add a [pbp] section)"
+        elif data.get("pbp") is None:
+            text = "PBP state unknown (readback failed)"
+        else:
+            state = "ON" if data["active"] else "off"
+            text = f"PBP {state} (value {data['pbp']}) [hardware-confirmed]"
+        _print(data, args.json, text)
+        return 0
+    r = call(config, "POST", f"/api/v1/pbp/{args.action}")
+    if r.get("verified"):
+        state = "confirmed by monitor readback"
+    else:
+        state = f"NOT confirmed (readback {r.get('readback')}, value {r.get('current_pbp')})"
+    text = f"PBP {r['requested']}: {state} in {r['duration_ms']} ms"
+    if r.get("mac_mode"):
+        text += f"; Mac display {r['mac_mode']}"
+    for w in r.get("warnings", []):
+        text += f"\n  warning: {w}"
+    _print(r, args.json, text)
+    return 0 if r.get("verified") else 3
+
+
 def cmd_cycle(args: argparse.Namespace, config: Config) -> int:
     names = list(config.sources)
     status = call(config, "GET", "/api/v1/status")
@@ -400,8 +426,10 @@ def cmd_flic(args: argparse.Namespace) -> int:
     setup_logging(args.log_level, [token], filename="flic.log")
     from .flic.bridge import run_bridge
 
-    def select(source: str) -> dict[str, Any]:
-        return call(config, "POST", f"/api/v1/sources/{source}/select")
+    def select(target: str) -> dict[str, Any]:
+        if target == "pbp":
+            return call(config, "POST", "/api/v1/pbp/toggle")
+        return call(config, "POST", f"/api/v1/sources/{target}/select")
 
     rc = run_bridge(config, select)
     if rc == EX_CONFIG and args.launchd:
@@ -441,6 +469,9 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("select", help="switch to a source")
     c.add_argument("source")
     c.add_argument("--json", action="store_true")
+    c = sub.add_parser("pbp", help="picture-by-picture: on, off, toggle, status")
+    c.add_argument("action", choices=["on", "off", "toggle", "status"])
+    c.add_argument("--json", action="store_true")
     c = sub.add_parser("cycle", help="switch to the next configured source")
     c.add_argument(
         "--from-last",
@@ -468,6 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             "status": cmd_status,
             "select": cmd_select,
             "cycle": cmd_cycle,
+            "pbp": cmd_pbp,
         }[args.command]
         return handler(args, config)
     except ConfigError as e:

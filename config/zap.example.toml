@@ -51,6 +51,18 @@ label = "PlayStation 5 (HDMI 1, unverified)"
 pairing_file = "~/.config/zap/flic.json"   # secret pairing key, chmod 600
 click = "dell"
 double_click = "mac"
-hold = "ps5"
+hold = "pbp"           # toggles picture-by-picture (needs [pbp]); "ps5" to switch input
 # Ignore presses queued by the button while disconnected if older than this.
 max_queued_age_seconds = 10
+
+# Picture-by-picture (optional). `main` is shown on the left (primary input),
+# `secondary` on the right. Verified on a Dell U4919DW: mode 36 = 50/50.
+# The monitor does not tell macOS it only owns half the panel, so ZAP switches
+# the Mac to a 16:9 mode while PBP is on and restores the native mode after.
+[pbp]
+mode = 36
+main = "mac"
+secondary = "dell"
+mac_resolution = "1920x1080"       # "" to leave the Mac resolution alone
+mac_resolution_off = "5120x1440"   # restored when PBP is turned off
+refresh_hz = 60

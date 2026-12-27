@@ -125,6 +125,25 @@ def create_app(config: Config, token: str, backend: Backend | None = None) -> Fa
     def select(source: str, request: Request) -> dict[str, Any]:
         return controller.select(source, rid(request)).to_dict()
 
+    @app.get("/api/v1/pbp", dependencies=auth)
+    def pbp_status() -> dict[str, Any]:
+        hw = controller.read_hardware()
+        return {
+            "configured": config.pbp is not None,
+            "pbp": hw.get("pbp"),
+            "active": (hw.get("pbp") or 0) != 0 if hw.get("pbp") is not None else None,
+            "verified": hw.get("verified") and hw.get("pbp") is not None,
+            "last_pbp": controller.last_pbp,
+        }
+
+    @app.post("/api/v1/pbp/{action}", dependencies=auth)
+    def pbp_action(action: str, request: Request) -> dict[str, Any]:
+        return controller.pbp(action, rid(request))
+
+    @app.post("/api/zap/pbp", dependencies=auth)
+    def pbp_alias(request: Request) -> dict[str, Any]:
+        return controller.pbp("toggle", rid(request))
+
     @app.post("/api/zap/{source}", dependencies=auth)
     def zap_alias(source: str, request: Request) -> dict[str, Any]:
         return controller.select(source, rid(request)).to_dict()

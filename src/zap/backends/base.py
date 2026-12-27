@@ -12,6 +12,13 @@ MIN_INPUT = 1
 MAX_INPUT = 255
 
 
+def validate_pbp_value(value: Any) -> int:
+    """PBP layout: 0 (off) .. 255."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_INPUT:
+        raise InvalidInputValueError(f"PBP value must be an integer 0..{MAX_INPUT}")
+    return value
+
+
 def validate_input_value(value: Any) -> int:
     """Refuse anything but an int in 1..255 before it can reach the hardware.
 
@@ -46,6 +53,18 @@ class Backend(ABC):
     def set_input(self, value: int) -> None:
         """Command the input. Returning normally means the command was accepted,
         not that the monitor physically switched."""
+
+    def get_pbp(self) -> int:
+        """Current PIP/PBP layout value (0 = off)."""
+        raise NotImplementedError
+
+    def set_pbp(self, value: int) -> None:
+        """Set the PIP/PBP layout (0 = off)."""
+        raise NotImplementedError
+
+    def set_pbp_input(self, value: int) -> None:
+        """Set the secondary (right-hand) PBP input."""
+        raise NotImplementedError
 
     @abstractmethod
     def diagnostics(self) -> dict[str, Any]:

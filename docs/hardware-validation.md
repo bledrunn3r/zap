@@ -77,6 +77,21 @@ Button: Flic 2, firmware 10, battery 3.04 V, paired directly to the Mac
 
 The owner confirmed the screen followed each gesture.
 
+## Picture-by-picture (2026-12-27)
+
+m1ddc controls `pbp` (layout) and `pbp-input` (right-hand source). Initial
+readback: `pbp=0`, `pbp-input=27`. m1ddc documents U3421W values; on the
+U4919DW only `36` was tried:
+
+| Test | Result |
+|---|---|
+| `set pbp 36` / `set pbp 0` (m1ddc) | readback 36 then 0; owner saw Mac left, Dell right, 50/50; **Mac image squashed** (macOS kept 5120×1440) |
+| Modes offered by macOS, PBP off / PBP via DDC / PBP via OSD | identical: no 2560×1440; 1920×1080 @ 60 available |
+| `zap pbp on` / `off` via the service, twice | PBP confirmed both ways (2.7–3.2 s); Mac 1920×1080@60 then 5120×1440@60; owner: "parfait" |
+
+Not tested: other layout values (33, 34, 43, 44, 65), Flic hold → PBP,
+the laptop's own resolution in PBP.
+
 ## How to run a test
 
 Keep the monitor OSD within reach (Menu → Input Source) before any switch.
@@ -108,7 +123,7 @@ zap select dell; sleep 5; zap select ps5; sleep 5; zap select dell; sleep 5; zap
 - Latency measured via CLI on the Mac: ~1.07 s per switch incl. 0.5 s readback delay
   (Flic end-to-end still PENDING)
 - [ ] Each Flic gesture selects the intended source — click and double click
-      **done** (direct Bluetooth, no iPhone); hold pending (PS5)
+      **done** (direct Bluetooth, no iPhone); hold (now PBP toggle) pending
 - [ ] Repeated selection is safe; no change on service restart
 - [ ] Mac and Dell keep native resolution; dock charging unaffected
 - [ ] Recovery after Mac wake and display reconnection

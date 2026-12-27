@@ -24,6 +24,7 @@ class DisplayInfo:
     display_id: str | None = None
     vendor: str | None = None
     model: str | None = None
+    serial_number: str | None = None  # numeric EDID serial (CoreGraphics serial number)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

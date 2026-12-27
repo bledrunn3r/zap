@@ -156,6 +156,22 @@ restart_agent() {  # label plist
   launchctl kickstart -k "$DOMAIN/$label"
 }
 
+# --- zap-display helper (Mac resolution while PBP is on) -----------------------
+HELPER="$PREFIX/bin/zap-display"
+HELPER_SRC="$REPO/helpers/zap-display/main.swift"
+HELPER_HASH="$(shasum -a 256 "$HELPER_SRC" | cut -d' ' -f1)"
+if [ -x "$HELPER" ] && [ "$(cat "$PREFIX/bin/.zap-display.sha256" 2>/dev/null)" = "$HELPER_HASH" ]; then
+  say "zap-display helper up to date"
+elif command -v swiftc >/dev/null; then
+  mkdir -p "$PREFIX/bin"
+  swiftc -O -o "$HELPER" "$HELPER_SRC"
+  codesign --force --sign - "$HELPER" >/dev/null 2>&1 || echo "warning: ad-hoc codesign failed"
+  echo "$HELPER_HASH" > "$PREFIX/bin/.zap-display.sha256"
+  say "built $HELPER"
+else
+  echo "warning: swiftc not found; PBP will not change the Mac resolution (xcode-select --install)"
+fi
+
 mkdir -p "$(dirname "$PLIST")"
 render_plist "$REPO/launchd/com.zap.server.plist.template" "$PLIST" \
   "ZAP_BIN=$VENV/bin/zap" "CONFIG=$CONF" "LOG_DIR=$LOG_DIR" "WORKDIR=$PREFIX"
