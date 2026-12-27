@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Per-user LaunchAgent for ZAP. Rendered by scripts/install.sh, which replaces
+  the @PLACEHOLDERS@ with absolute paths. Runs in the logged-in user's GUI
+  session (gui/<uid>), which is where DDC access was validated. Not a daemon.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.zap.server</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>@ZAP_BIN@</string>
+    <string>--config</string>
+    <string>@CONFIG@</string>
+    <string>serve</string>
+    <string>--launchd</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>@WORKDIR@</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>ZAP_LOG_DIR</key>
+    <string>@LOG_DIR@</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Restart only after a crash (non-zero exit). A configuration error makes
+       `zap serve --launchd` exit 0, so launchd does not loop on it. -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+
+  <key>ProcessType</key>
+  <string>Interactive</string>
+
+  <key>StandardOutPath</key>
+  <string>@LOG_DIR@/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG_DIR@/launchd.err.log</string>
+</dict>
+</plist>

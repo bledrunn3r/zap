@@ -1,0 +1,46 @@
+# ZAP example configuration.
+# Copy to ~/.config/zap/zap.toml (the installer does this) and edit.
+# Do NOT put the token in this file: it lives in a separate file with
+# permissions 600 (see [auth]) or in the ZAP_TOKEN environment variable.
+
+[server]
+# 127.0.0.1 = reachable only from this Mac (CLI, curl on the Mac).
+# For the Flic/iPhone, set the Mac's LAN address (use a DHCP reservation so
+# it does not change), e.g. "192.168.1.20". Avoid "0.0.0.0" unless you
+# understand that it listens on every interface (VPN, Thunderbolt bridge...).
+host = "127.0.0.1"
+port = 18765
+
+[auth]
+# File containing the bearer token (at least 32 characters). Must not be
+# readable by group/others (chmod 600). ZAP_TOKEN overrides it if set.
+token_file = "~/.config/zap/token"
+
+[display]
+backend = "m1ddc"            # "m1ddc" or "mock" (no hardware, for testing)
+# Stable selector of the target monitor, as accepted by m1ddc:
+#   serial=<AN serial>   (recommended; see `m1ddc display list detailed`)
+#   uuid=<system uuid>   edid=<edid uuid>   id=<display id>
+identifier = "REPLACE_WITH_DISCOVERED_ID"
+command_timeout_seconds = 5
+# Absolute path; resolved by the installer. launchd has a minimal PATH.
+m1ddc_path = "/opt/homebrew/bin/m1ddc"
+# Read the input back after switching to confirm it (hardware-confirmed state).
+readback = true
+readback_delay_seconds = 0.5
+readback_attempts = 2
+
+# Sources: name -> VCP 0x60 input value (1..255).
+# Dell U4919DW, measured 2026-12-27: DP = 15 and USB-C = 27 verified.
+# HDMI values are standard MCCS values, NOT yet verified on this monitor.
+[sources.dell]
+input = 27
+label = "Dell laptop (USB-C)"
+
+[sources.mac]
+input = 15
+label = "Mac Studio (DisplayPort)"
+
+[sources.ps5]
+input = 17
+label = "PlayStation 5 (HDMI 1, unverified)"
