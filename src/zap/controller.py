@@ -25,6 +25,9 @@ from .models import DisplayInfo, Readback, SourceState, SwitchResult
 log = logging.getLogger(__name__)
 
 
+PBP_POLL_SECONDS = 0.2
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -227,6 +230,8 @@ class SwitchController:
             current,
             result.duration_ms,
         )
+        for w in warnings:
+            log.warning("request_id=%s warning: %s", request_id, w)
         return result
 
     # ------------------------------------------------------------ PBP
@@ -240,11 +245,30 @@ class SwitchController:
         except ZapError as e:
             return [f"PBP state unreadable ({e.code}); not changed"]
         if value == 0:
-            return []
+            return self._restore_stale_resolution(display)
         self.backend.set_pbp(0)
         warnings = ["PBP was on: turned off before switching"]
+        # The monitor reconfigures after leaving PBP; a DDC command sent right
+        # away is applied but cannot be read back (observed on the U4919DW).
+        self._sleep(self.config.pbp.settle_seconds)
         self._apply_resolution(display, on=False, warnings=warnings)
         self.last_pbp = {"value": 0, "commanded": True, "at": _now()}
+        return warnings
+
+    def _restore_stale_resolution(self, display: DisplayInfo) -> list[str]:
+        """PBP is off but the Mac still uses the PBP resolution (PBP left via the
+        OSD, or by the monitor itself): restore the full-width mode."""
+        cfg = self.config.pbp
+        if not (cfg and cfg.mac_resolution and cfg.mac_resolution_off and self.display_modes):
+            return []
+        try:
+            current = self.display_modes.current(display)
+        except ZapError:
+            return []
+        if current.split("@")[0] != cfg.mac_resolution:
+            return []
+        warnings = [f"PBP is off but the Mac was at {current}: restoring"]
+        self._apply_resolution(display, on=False, warnings=warnings)
         return warnings
 
     def _apply_resolution(self, display: DisplayInfo, on: bool, warnings: list[str]) -> str | None:
@@ -310,15 +334,28 @@ class SwitchController:
         else:
             target = 0
         self.backend.set_pbp(target)
+        t_sent = time.monotonic()
 
-        self._sleep(cfg.settle_seconds)
-        try:
-            after: int | None = self.backend.get_pbp()
+        # Poll the readback right away instead of waiting a fixed delay;
+        # settle_seconds is the maximum time spent waiting for confirmation.
+        after: int | None = None
+        readback = Readback.UNAVAILABLE
+        attempts = 1 + int(cfg.settle_seconds / PBP_POLL_SECONDS)
+        for attempt in range(attempts):
+            if attempt:
+                self._sleep(PBP_POLL_SECONDS)
+            try:
+                after = self.backend.get_pbp()
+            except ZapError as e:
+                after, readback = None, Readback.UNAVAILABLE
+                last_read_error = e.code
+                continue
             readback = Readback.CONFIRMED if after == target else Readback.MISMATCH
-        except ZapError as e:
-            after = None
-            readback = Readback.UNAVAILABLE
-            warnings.append(f"PBP readback failed ({e.code})")
+            if readback is Readback.CONFIRMED:
+                break
+        if readback is Readback.UNAVAILABLE:
+            warnings.append(f"PBP readback failed ({last_read_error})")
+        t_checked = time.monotonic()
         if readback is Readback.MISMATCH:
             warnings.append(f"display reports PBP {after}, expected {target}")
 
@@ -328,6 +365,12 @@ class SwitchController:
         elif cfg.mac_resolution:
             warnings.append("Mac resolution left unchanged because PBP is not confirmed")
 
+        t_end = time.monotonic()
+        timings = {
+            "command_ms": int((t_sent - t0) * 1000),
+            "readback_ms": int((t_checked - t_sent) * 1000),
+            "resolution_ms": int((t_end - t_checked) * 1000),
+        }
         self.last_pbp = {"value": after, "commanded": True, "at": _now()}
         result = {
             "requested": "on" if turn_on else "off",
@@ -340,18 +383,23 @@ class SwitchController:
             "main": main.name if turn_on else None,
             "secondary": secondary.name if turn_on else None,
             "mac_mode": mac_mode,
-            "duration_ms": int((time.monotonic() - t0) * 1000),
+            "duration_ms": int((t_end - t0) * 1000),
+            "timings": timings,
             "request_id": request_id,
             "warnings": warnings,
         }
         log.info(
-            "request_id=%s pbp=%s target=%d readback=%s mac_mode=%s duration_ms=%d",
+            "request_id=%s pbp=%s target=%d readback=%s mac_mode=%s duration_ms=%d "
+            "command_ms=%d readback_ms=%d resolution_ms=%d",
             request_id,
             action,
             target,
             readback.value,
             mac_mode,
             result["duration_ms"],
+            timings["command_ms"],
+            timings["readback_ms"],
+            timings["resolution_ms"],
         )
         return result
 

@@ -38,6 +38,11 @@ class FakeModes:
         self.calls: list[tuple[str, int | None]] = []
         self.fail = fail
 
+    current_mode = "5120x1440@60"
+
+    def current(self, display):
+        return self.current_mode
+
     def set(self, display, resolution, refresh_hz):
         if self.fail:
             raise BackendUnavailableError("display mode: no matching mode offered by macOS")
@@ -175,6 +180,42 @@ def test_select_turns_pbp_off_first():
     assert r.verified and b.pbp == 0 and b.set_calls == [27]
     assert modes.calls == [("5120x1440", 60)]
     assert any("PBP was on" in w for w in r.warnings)
+
+
+def test_select_waits_for_monitor_after_leaving_pbp():
+    b = MockBackend()
+    b.pbp = 36
+    sleeps: list[float] = []
+    c = SwitchController(
+        pbp_config(settle_seconds=2), b, sleep=sleeps.append, display_modes=FakeModes()
+    )
+    c.select("dell", "r")
+    assert sleeps[0] == 2
+
+
+def test_pbp_readback_polls_without_fixed_delay():
+    class Slow(MockBackend):
+        reads = 0
+
+        def get_pbp(self):
+            Slow.reads += 1
+            return self.pbp if Slow.reads > 2 else 0  # confirmed on the 2nd readback
+
+    b, sleeps = Slow(), []
+    c = SwitchController(
+        pbp_config(settle_seconds=1.5), b, sleep=sleeps.append, display_modes=FakeModes()
+    )
+    r = c.pbp("on", "r")
+    assert r["verified"] and sleeps == [0.2]  # first readback immediate, one poll
+    assert set(r["timings"]) == {"command_ms", "readback_ms", "resolution_ms"}
+
+
+def test_select_restores_resolution_left_by_pbp_turned_off_elsewhere():
+    b, modes = MockBackend(), FakeModes()
+    modes.current_mode = "1920x1080@60"  # PBP left via the OSD
+    r = ctl(b, modes).select("dell", "r")
+    assert modes.calls == [("5120x1440", 60)] and b.pbp_calls == []
+    assert any("restoring" in w for w in r.warnings)
 
 
 def test_select_without_pbp_does_not_touch_it():

@@ -66,7 +66,7 @@ class PbpConfig:
     mac_resolution_off: str | None = "5120x1440"  # restored when PBP goes off
     refresh_hz: int | None = 60
     helper_path: Path = Path("~/.local/share/zap/bin/zap-display").expanduser()
-    settle_seconds: float = 1.0
+    settle_seconds: float = 1.5  # max wait for the PBP readback (polled every 0.2 s)
 
 
 @dataclass(frozen=True)
