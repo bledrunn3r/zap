@@ -146,7 +146,7 @@ def test_pbp_toggle_refuses_when_state_unreadable():
     assert b.pbp_calls == []
 
 
-def test_pbp_mismatch_leaves_resolution_untouched():
+def test_pbp_mismatch_reverts_resolution():
     class Ignoring(MockBackend):
         def set_pbp(self, value):
             self.pbp_calls.append(("pbp", value))  # monitor ignores it
@@ -154,8 +154,41 @@ def test_pbp_mismatch_leaves_resolution_untouched():
     b, modes = Ignoring(), FakeModes()
     r = ctl(b, modes).pbp("on", "r")
     assert not r["verified"] and r["readback"] == "mismatch"
-    assert modes.calls == []
-    assert any("not confirmed" in w for w in r["warnings"])
+    assert modes.calls == [("1920x1080", 60), ("5120x1440", 60)]
+    assert r["mac_mode"] == "5120x1440@60"
+    assert any("reverted" in w for w in r["warnings"])
+
+
+def test_pbp_unreadable_keeps_resolution():
+    class Unreadable(MockBackend):
+        reads = 0
+
+        def get_pbp(self):
+            Unreadable.reads += 1
+            if Unreadable.reads == 1:
+                return 0  # state before the command
+            raise BackendUnavailableError("no reply")
+
+    b, modes = Unreadable(), FakeModes()
+    r = ctl(b, modes).pbp("toggle", "r")
+    assert r["readback"] == "unavailable" and modes.calls == [("1920x1080", 60)]
+
+
+def test_pbp_resolution_changed_before_readback():
+    order = []
+
+    class Tracking(MockBackend):
+        def get_pbp(self):
+            order.append("read")
+            return super().get_pbp()
+
+    class Modes(FakeModes):
+        def set(self, display, resolution, refresh_hz):
+            order.append("resolution")
+            return super().set(display, resolution, refresh_hz)
+
+    ctl(Tracking(), Modes()).pbp("on", "r")
+    assert order == ["read", "resolution", "read"]
 
 
 def test_pbp_resolution_failure_is_a_warning():

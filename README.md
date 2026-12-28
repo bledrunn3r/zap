@@ -170,8 +170,10 @@ would be squashed. ZAP therefore switches the Mac to `mac_resolution`
 (default `1920x1080`, 16:9, scaled by the monitor) while PBP is on and back to
 `mac_resolution_off` (`5120x1440`) afterwards, through a small CoreGraphics
 helper (`helpers/zap-display`, built by `install.sh`). It only picks modes
-macOS already offers. The resolution is changed only when the PBP readback is
-confirmed. The other source (e.g. the Windows laptop) must set its own
+macOS already offers. The resolution is changed right after the PBP command,
+while the monitor reconfigures (it takes ~1.5-1.9 s to report the new PBP value);
+if the monitor then reports that PBP did not turn on, the full-width mode is
+restored. The other source (e.g. the Windows laptop) must set its own
 resolution. Toggle refuses to act when the PBP state cannot be read.
 
 ## LAN access (optional)

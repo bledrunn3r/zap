@@ -345,6 +345,12 @@ class SwitchController:
         self.backend.set_pbp(target)
         t_sent = time.monotonic()
 
+        # Change the Mac resolution right away, while the monitor reconfigures
+        # (it needs ~1.5-1.9 s before reporting the new PBP value). If the
+        # monitor then reports that PBP did not change, the resolution is reverted.
+        mac_mode = self._apply_resolution(display, on=turn_on, warnings=warnings)
+        t_resolution = time.monotonic()
+
         # Poll the readback right away instead of waiting a fixed delay;
         # settle_seconds is the maximum time spent waiting for confirmation.
         after: int | None = None
@@ -367,18 +373,16 @@ class SwitchController:
         t_checked = time.monotonic()
         if readback is Readback.MISMATCH:
             warnings.append(f"display reports PBP {after}, expected {target}")
-
-        mac_mode = None
-        if not turn_on or readback is Readback.CONFIRMED:
-            mac_mode = self._apply_resolution(display, on=turn_on, warnings=warnings)
-        elif cfg.mac_resolution:
-            warnings.append("Mac resolution left unchanged because PBP is not confirmed")
+            if turn_on and mac_mode is not None:
+                # The monitor refused PBP: give the Mac its full-width mode back.
+                warnings.append("Mac resolution reverted because PBP did not turn on")
+                mac_mode = self._apply_resolution(display, on=False, warnings=warnings)
 
         t_end = time.monotonic()
         timings = {
             "command_ms": int((t_sent - t0) * 1000),
-            "readback_ms": int((t_checked - t_sent) * 1000),
-            "resolution_ms": int((t_end - t_checked) * 1000),
+            "resolution_ms": int((t_resolution - t_sent) * 1000),
+            "readback_ms": int((t_checked - t_resolution) * 1000),
         }
         self.last_pbp = {"value": after, "commanded": True, "at": _now()}
         result = {
@@ -399,7 +403,7 @@ class SwitchController:
         }
         log.info(
             "request_id=%s pbp=%s target=%d readback=%s mac_mode=%s duration_ms=%d "
-            "command_ms=%d readback_ms=%d resolution_ms=%d",
+            "command_ms=%d resolution_ms=%d readback_ms=%d",
             request_id,
             action,
             target,
@@ -407,8 +411,8 @@ class SwitchController:
             mac_mode,
             result["duration_ms"],
             timings["command_ms"],
-            timings["readback_ms"],
             timings["resolution_ms"],
+            timings["readback_ms"],
         )
         return result
 
