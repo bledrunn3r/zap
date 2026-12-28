@@ -15,7 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__
+from . import __version__, webui
 from .backends import create_backend
 from .backends.base import Backend
 from .config import Config
@@ -110,7 +110,20 @@ def create_app(config: Config, token: str, backend: Backend | None = None) -> Fa
 
     @app.get("/api/v1/status", dependencies=auth)
     def status(live: bool = True) -> dict[str, Any]:
-        return controller.status(live=live)
+        data = controller.status(live=live)
+        data["pbp"] = (
+            {
+                "left": config.pbp.main,
+                "right": config.pbp.secondary,
+                "mode": config.pbp.mode,
+                "mac_resolution": config.pbp.mac_resolution,
+                "mac_resolution_off": config.pbp.mac_resolution_off,
+                "mac_mode": controller.mac_mode() if live else None,
+            }
+            if config.pbp
+            else None
+        )
+        return data
 
     @app.get("/api/v1/sources", dependencies=auth)
     def sources() -> dict[str, Any]:
@@ -134,6 +147,17 @@ def create_app(config: Config, token: str, backend: Backend | None = None) -> Fa
             "active": (hw.get("pbp") or 0) != 0 if hw.get("pbp") is not None else None,
             "verified": hw.get("verified") and hw.get("pbp") is not None,
             "last_pbp": controller.last_pbp,
+            "mac_mode": controller.mac_mode(),
+            "layout": (
+                {
+                    "left": config.pbp.main,
+                    "right": config.pbp.secondary,
+                    "mode": config.pbp.mode,
+                    "mac_resolution": config.pbp.mac_resolution,
+                }
+                if config.pbp
+                else None
+            ),
         }
 
     @app.post("/api/v1/pbp/{action}", dependencies=auth)
@@ -148,4 +172,5 @@ def create_app(config: Config, token: str, backend: Backend | None = None) -> Fa
     def zap_alias(source: str, request: Request) -> dict[str, Any]:
         return controller.select(source, rid(request)).to_dict()
 
+    webui.register(app, config, controller, auth)
     return app

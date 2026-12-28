@@ -255,6 +255,15 @@ class SwitchController:
         self.last_pbp = {"value": 0, "commanded": True, "at": _now()}
         return warnings
 
+    def mac_mode(self) -> str | None:
+        """Current Mac display mode of the monitor (read-only, no DDC)."""
+        if self.display_modes is None:
+            return None
+        try:
+            return self.display_modes.current(self.backend.check_target())
+        except ZapError:
+            return None
+
     def _restore_stale_resolution(self, display: DisplayInfo) -> list[str]:
         """PBP is off but the Mac still uses the PBP resolution (PBP left via the
         OSD, or by the monitor itself): restore the full-width mode."""

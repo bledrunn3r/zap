@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ZAP</title>
+  <link rel="stylesheet" href="/ui/app.css">
+  <script src="/ui/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">⚡</span>
+      <div>
+        <h1>ZAP</h1>
+        <p class="sub" id="display-name">Commutation de l'écran</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="conn" id="conn" data-state="unknown"><span class="dot"></span><span id="conn-text">—</span></span>
+      <button class="ghost" id="refresh" type="button" title="Actualiser (R)">Actualiser</button>
+      <button class="ghost" id="logout" type="button" hidden>Se déconnecter</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Login -->
+    <section class="card login" id="login" hidden>
+      <h2>Connexion</h2>
+      <p class="muted">Colle le jeton de ZAP. Il se trouve dans <code>~/.config/zap/token</code>
+        (<code>pbcopy &lt; ~/.config/zap/token</code> pour le copier).</p>
+      <form id="login-form" autocomplete="off">
+        <input id="token" type="password" placeholder="Jeton" spellcheck="false" required minlength="32">
+        <label class="check"><input id="remember" type="checkbox" checked> Se souvenir sur ce navigateur</label>
+        <button class="primary" type="submit">Se connecter</button>
+        <p class="error" id="login-error" hidden></p>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <!-- Current input + sources -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Entrée de l'écran</h2>
+          <span class="badge" id="hw-badge"></span>
+        </div>
+        <div class="current">
+          <span class="current-label" id="current-label">—</span>
+          <span class="muted" id="current-detail"></span>
+        </div>
+        <div class="sources" id="sources"></div>
+      </section>
+
+      <!-- PBP -->
+      <section class="card" id="pbp-card" hidden>
+        <div class="card-head">
+          <h2>Picture-by-Picture</h2>
+          <span class="badge" id="pbp-badge"></span>
+        </div>
+        <div class="pbp">
+          <div class="screen" id="pbp-screen" aria-hidden="true">
+            <div class="half left"><span id="pbp-left">Mac</span></div>
+            <div class="half right"><span id="pbp-right">Dell</span></div>
+          </div>
+          <div class="pbp-side">
+            <p class="muted" id="pbp-detail"></p>
+            <div class="row">
+              <button class="primary" id="pbp-on" type="button">Activer</button>
+              <button id="pbp-off" type="button">Désactiver</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid2">
+        <!-- Flic -->
+        <section class="card">
+          <div class="card-head">
+            <h2>Bouton Flic</h2>
+            <span class="badge" id="flic-badge"></span>
+          </div>
+          <p class="muted" id="flic-detail"></p>
+          <dl class="mapping" id="flic-mapping"></dl>
+        </section>
+
+        <!-- Diagnostics -->
+        <section class="card">
+          <div class="card-head"><h2>Service</h2></div>
+          <dl class="kv" id="diag"></dl>
+        </section>
+      </div>
+
+      <!-- Activity -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Activité récente</h2>
+          <span class="muted small">depuis les logs de ZAP</span>
+        </div>
+        <ol class="activity" id="activity"></ol>
+      </section>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

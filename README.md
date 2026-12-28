@@ -82,6 +82,16 @@ zap flic pair | status | forget | run   # Flic 2 over Bluetooth
 command was accepted but not confirmed. The CLI always goes through the
 running service, so all hardware commands are serialized.
 
+### Web UI
+
+Open <http://127.0.0.1:18765/> and paste the token (`pbcopy < ~/.config/zap/token`).
+The page shows the hardware-confirmed input, switches sources, turns PBP on or
+off, shows the Flic mapping and link state, and lists recent activity from
+ZAP's logs. It is served by ZAP itself (no build step, no external resources),
+uses the same bearer-token API as the CLI (header auth, no cookies), and sends
+a strict Content-Security-Policy that also forbids framing. The token is kept
+in the browser's local storage only if "remember" is checked.
+
 ### HTTP API (default port 18765)
 
 All endpoints except `/health` require `Authorization: Bearer <token>`.
@@ -94,6 +104,9 @@ All endpoints except `/health` require `Authorization: Bearer <token>`.
 | POST | `/api/v1/sources/{source}/select` | Select a source |
 | POST | `/api/zap/{source}` | Flic-friendly alias (`dell`, `mac`, `ps5`) |
 | GET | `/api/v1/pbp` | PBP state (live readback) |
+| GET | `/api/v1/flic` | Flic mapping, pairing (no secrets) and last link state |
+| GET | `/api/v1/activity` | Recent switch / PBP / Flic events from the logs |
+| GET | `/` | Web UI (static, no auth; the API calls it makes need the token) |
 | POST | `/api/v1/pbp/{on\|off\|toggle}` | Picture-by-picture |
 | POST | `/api/zap/pbp` | Flic-friendly PBP toggle |
 
